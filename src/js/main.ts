@@ -292,6 +292,12 @@ function init(): void {
     });
   });
 
+  if (Environment.detectNodeWebkit()) {
+    // The desktop application has its own name, such as "MyPiskel".
+    document.title = window.require("nw.gui").App.manifest.window.title;
+    desktopStorageService.loadLaunchFile();
+  }
+
   if (Environment.detectNodeWebkit() && UserAgent.isMac) {
     const gui = window.require("nw.gui");
     const mb = new gui.Menu({ type: "menubar" });

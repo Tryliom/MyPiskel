@@ -87,6 +87,11 @@
   height: 100%;
 }
 
+/* Checkerboard behind the swatch, visible through partially transparent colors */
+.palettes-list-color {
+  background-image: url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAwAAAAMCAIAAADZF8uwAAAAGUlEQVQYV2M4gwH+YwCGIasIUwhT25BVBADtzYNYrHvv4gAAAABJRU5ErkJggg==);
+}
+
 /*
  * Placeholder when no color is available in the current palette
  */

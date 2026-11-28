@@ -4,7 +4,7 @@ import type { Frame } from "@/model/Frame";
 import type { Shortcut } from "@/service/keyboard/Shortcut";
 import { Shortcuts } from "@/service/keyboard/Shortcuts";
 import { PixelUtils } from "@/utils/PixelUtils";
-import { assertInitialized } from "@/utils/core";
+import { assertInitialized, colorAlpha } from "@/utils/core";
 import { BaseTool } from "./BaseTool";
 
 export type ColoredPixel = {
@@ -18,6 +18,8 @@ export class SimplePen extends BaseTool {
   previousCol: number | null;
   previousRow: number | null;
   pixels: ColoredPixel[];
+  // Indexes (row * width + col) of the pixels drawn by the current stroke.
+  drawnPixels_: Set<number>;
 
   constructor() {
     super();
@@ -29,6 +31,7 @@ export class SimplePen extends BaseTool {
     this.previousRow = null;
 
     this.pixels = [];
+    this.drawnPixels_ = new Set();
   }
 
   supportsDynamicPenSize() {
@@ -77,15 +80,33 @@ export class SimplePen extends BaseTool {
     frame: Frame,
     overlay: Frame
   ): void {
-    overlay.setPixel(col, row, color);
-    if (color === Constants.TRANSPARENT_COLOR) {
+    if (colorAlpha(color) === 255) {
+      overlay.setPixel(col, row, color);
+    } else {
+      // A transparent or partially transparent color replaces the pixel. The
+      // overlay is drawn over the frame, and would show the old pixel through
+      // the new one: draw in the frame directly, and clear the overlay.
+      overlay.setPixel(col, row, Constants.TRANSPARENT_COLOR);
       frame.setPixel(col, row, color);
+    }
+    if (frame.containsPixel(col, row)) {
+      this.drawnPixels_.add(row * frame.getWidth() + col);
     }
     this.pixels.push({
       col: col,
       row: row,
       color: color
     });
+  }
+
+  /**
+   * True if the current stroke already drew the pixel.
+   */
+  isPixelDrawn_(col: number, row: number, frame: Frame): boolean {
+    return (
+      frame.containsPixel(col, row) &&
+      this.drawnPixels_.has(row * frame.getWidth() + col)
+    );
   }
 
   /**
@@ -152,5 +173,6 @@ export class SimplePen extends BaseTool {
 
   resetUsedPixels_(): void {
     this.pixels = [];
+    this.drawnPixels_.clear();
   }
 }

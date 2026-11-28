@@ -43,6 +43,9 @@ its colors, across the whole animation.
   and exports. The canvas draws the current layer without it, to allow proper
   drawing. The other layers shown by layer preview combine it with the "layer
   opacity" preference: a layer at 0.5 with a preference of 0.2 shows at 0.1.
+- `layers.pixel-opacity` Partially transparent pixels show the layers below
+  through them: on the canvas, in the preview and in exports. Merging a layer
+  down composes its partially transparent pixels over the layer below.
 - `layers.preview` Layer preview (`alt+L`, or the toggle at the top of the
   list): when on, the layers above and below the current one are drawn on
   the canvas at the "layer opacity" set in preferences, multiplied by their

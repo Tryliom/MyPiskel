@@ -74,6 +74,9 @@ See [colors-and-palettes.md](specs/colors-and-palettes.md).
   picker keeps showing the previously selected swatch's color
   (`ColorsList.onColorDrop_` doesn't update the picker). Changing the color in the
   picker still changes the dragged swatch.
+- The palette dialog's color picker has no opacity slider, so a palette created
+  there only holds opaque colors (`HslRgbColorPicker`). The primary and secondary
+  color pickers have one.
 
 ## Drawing tools
 
@@ -82,6 +85,10 @@ See [drawing-tools.md](specs/drawing-tools.md).
 - Small circles draw nothing, in any color: a click or a 2x2 circle at any pen size
   tried (1 and 2), and also 1x3 and 2x3 circles at pen size 2. At pen size 1, the
   radius comes out as 0 in `Circle.getCirclePixels_`, which gives invalid coordinates.
+- While dragging a stroke, a rectangle or a circle with a partially transparent
+  color, the preview shows the color over the pixels it covers. Once the mouse is
+  released, the shape replaces them, as the pen does from the start (`ShapeTool`
+  draws its preview in the overlay, which is drawn over the frame).
 
 ## Editor
 
@@ -235,6 +242,11 @@ See [save-and-storage.md](specs/save-and-storage.md).
 - Opening a sprite counts as an unsaved change, even right after saving it, but
   the header doesn't always show it: in a new session the title has no `*`, and
   reloading still asks for confirmation.
+- `.piskel` files, browser saves, backups and the undo snapshots store the frames
+  as PNG images drawn through a canvas, which premultiplies the colors by their
+  opacity. The opacity of each pixel is kept exactly, but the color of a nearly
+  transparent pixel can shift slightly the first time it is saved and loaded: at
+  50% opacity a channel can move by 1, at 10% by up to 5.
 
 ## Selection
 

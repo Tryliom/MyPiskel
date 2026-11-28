@@ -45,7 +45,18 @@ closed tabs, and never lose changes silently.
 
 - `save-and-storage.saved-content` A browser save, a `.piskel` file and a backup
   keep the whole sprite: its size, frames, hidden frames, FPS, title and
-  description, and its layers with their names and opacity.
+  description, its layers with their names and opacity, and the opacity of
+  each pixel. Files saved before pixels could be partially transparent open
+  unchanged.
+
+### Desktop application
+
+- `save-and-storage.desktop-open-file` In the desktop application, a
+  `.piskel` file opened from the file manager (double-click, "Open with")
+  opens in a new Piskel window, and `ctrl+S` saves back to it. Each window
+  edits its own sprite, and the application quits when the last window is
+  closed. On Windows, Piskel associates `.piskel` files with itself for the
+  current user when it starts, unless another program already opens them.
 
 ### Unsaved changes
 

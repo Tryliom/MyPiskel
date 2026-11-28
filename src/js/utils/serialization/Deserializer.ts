@@ -135,10 +135,12 @@ export class Deserializer {
           const image = new Image();
           // Load the chunk image in an Image object.
           image.onload = function () {
-            // extract the chunkFrames from the chunk image
+            // extract the chunkFrames from the chunk image, keeping the opacity
+            // of partially transparent pixels
             const chunkFrames = FrameUtils.createFramesFromChunk(
               image,
-              chunk.layout
+              chunk.layout,
+              true
             );
             // add each image to the frames array, at the extracted index
             chunkFrames.forEach(function (chunkFrame: ChunkFrame) {

@@ -6,7 +6,7 @@ import type { Frame } from "@/model/Frame";
 import { AsyncCachedFrameProcessor } from "@/model/frame/AsyncCachedFrameProcessor";
 import { FunctionUtils } from "@/utils/FunctionUtils";
 import { UserSettings } from "@/utils/UserSettings";
-import { assertInitialized, colorToInt, intToHex } from "@/utils/core";
+import { assertInitialized, colorToInt, intToColorString } from "@/utils/core";
 import { FrameColors } from "@/worker/framecolors/FrameColors";
 import type {
   FrameColorsMap,
@@ -109,10 +109,11 @@ export class CurrentColorsService {
       // Remove transparent color from used colors
       delete colors[colorToInt(Constants.TRANSPARENT_COLOR)];
 
-      const hexColors = Object.keys(colors).map(function (color: string) {
-        return intToHex(Number(color));
+      // Opaque colors as hex strings, partially transparent ones as rgba().
+      const colorStrings = Object.keys(colors).map(function (color: string) {
+        return intToColorString(Number(color));
       });
-      this.setCurrentColors(hexColors);
+      this.setCurrentColors(colorStrings);
     });
   }
 

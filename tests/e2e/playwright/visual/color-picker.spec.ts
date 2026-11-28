@@ -24,12 +24,23 @@ test.describe("Color picker", () => {
 
   test(
     "shows an opaque color in hexadecimal",
-    { tag: ["@colors-and-palettes.picker", "@colors-and-palettes.picker-opaque"] },
+    { tag: ["@colors-and-palettes.picker", "@colors-and-palettes.picker-opacity"] },
     async ({ page }) => {
       await setPrimaryColor(page, "#ff0000");
       await openPicker(page, PRIMARY);
 
       await expectVisualState(openPickerPanel(page), "color-picker--primary-hex");
+    }
+  );
+
+  test(
+    "shows a partially transparent color in RGBA",
+    { tag: ["@colors-and-palettes.picker-opacity"] },
+    async ({ page }) => {
+      await setPrimaryColor(page, "rgba(255, 0, 0, 0.5)");
+      await openPicker(page, PRIMARY);
+
+      await expectVisualState(openPickerPanel(page), "color-picker--primary-half-transparent");
     }
   );
 

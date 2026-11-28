@@ -5,7 +5,12 @@ import { Shortcuts } from "@/service/keyboard/Shortcuts";
 import { PixelUtils } from "@/utils/PixelUtils";
 import type { TooltipDescriptor } from "@/utils/TooltipFormatter";
 import { UserAgent } from "@/utils/UserAgent";
-import { assertInitialized, colorToInt, intToColor } from "@/utils/core";
+import {
+  assertInitialized,
+  colorAlpha,
+  colorToInt,
+  intToColor
+} from "@/utils/core";
 import { SimplePen } from "./SimplePen";
 
 const DEFAULT_STEP = 3;
@@ -71,9 +76,12 @@ export class Lighten extends SimplePen {
     const overlayColor = overlay.getPixel(col, row);
     const frameColor = frame.getPixel(col, row);
 
-    const isPixelModified =
+    // Opaque colors are drawn in the overlay until the stroke ends, partially
+    // transparent ones directly in the frame (see SimplePen.draw).
+    const isInOverlay =
       overlayColor !== colorToInt(Constants.TRANSPARENT_COLOR);
-    const pixelColor = isPixelModified ? overlayColor : frameColor;
+    const isPixelModified = isInOverlay || this.isPixelDrawn_(col, row, frame);
+    const pixelColor = isInOverlay ? overlayColor : frameColor;
 
     const isTransparent =
       pixelColor === colorToInt(Constants.TRANSPARENT_COLOR);
@@ -96,7 +104,9 @@ export class Lighten extends SimplePen {
       color = window.tinycolor.lighten(intToColor(pixelColor), step);
     }
 
-    // Convert tinycolor color to string format.
-    return color.toHexString();
+    // Keep the exact opacity of the pixel: only its lightness changes.
+    const rgb = color.toRgb();
+    const alpha = colorAlpha(pixelColor === null ? 0 : pixelColor);
+    return ((alpha << 24) >>> 0) + (rgb.b << 16) + (rgb.g << 8) + rgb.r;
   }
 }

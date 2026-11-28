@@ -1,3 +1,4 @@
+import { Events } from "@/Events";
 import { app } from "@/app";
 import type { PublicPiskelController } from "@/controller/piskel/PublicPiskelController";
 import type { Piskel } from "@/model/Piskel";
@@ -7,6 +8,8 @@ import { assertInitialized } from "@/utils/core";
 import { Serializer } from "@/utils/serialization/Serializer";
 
 const PISKEL_EXTENSION = ".piskel";
+// Keep in sync with OPEN_FILE_PARAM in desktop-launcher.ts.
+const OPEN_FILE_PARAM = "open";
 
 export class DesktopStorageService {
   piskelController: PublicPiskelController;
@@ -57,6 +60,14 @@ export class DesktopStorageService {
   }
 
   load(savePath: string): void {
+    const onError = function (reason: string): void {
+      $.publish(Events.SHOW_NOTIFICATION, [
+        {
+          content: "Could not open " + savePath + " : " + reason,
+          hideDelay: 10000
+        }
+      ]);
+    };
     FileUtilsDesktop.readFile(savePath).then(function (content: string) {
       PiskelFileUtils.decodePiskelFile(
         content,
@@ -67,9 +78,22 @@ export class DesktopStorageService {
             piskel
           );
         },
-        function () {}
+        onError
       );
-    });
+    }, onError);
+  }
+
+  /**
+   * Open the .piskel file that the desktop launcher (desktop-launcher.ts)
+   * passed to this editor window, if any: Piskel was started with it, or it
+   * was double-clicked while Piskel was running.
+   */
+  loadLaunchFile(): void {
+    const params = new URLSearchParams(window.location.search);
+    const filePath = params.get(OPEN_FILE_PARAM);
+    if (filePath) {
+      this.load(filePath);
+    }
   }
 
   addExtensionIfNeeded_(filename: string): string {

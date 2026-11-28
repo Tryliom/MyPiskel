@@ -36,6 +36,7 @@ export type SpectrumOptions = {
   showPalette?: boolean;
   showButtons?: boolean;
   showInput?: boolean;
+  showAlpha?: boolean;
   palette?: string[][];
   clickoutFiresChange?: boolean;
   beforeShow?: (color: TinyColor) => void;

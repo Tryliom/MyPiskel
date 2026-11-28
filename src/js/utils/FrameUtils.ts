@@ -5,7 +5,7 @@ import type { RenderedFrame } from "@/model/frame/RenderedFrame";
 import { CanvasRenderer, drawFrameToCanvas } from "@/rendering/CanvasRenderer";
 import { CanvasUtils } from "./CanvasUtils";
 import { ImageResizer } from "./ImageResizer";
-import { colorToInt } from "./core";
+import { blendColors, colorToInt } from "./core";
 
 export type ChunkFrame = { index: number; frame: Frame };
 
@@ -90,6 +90,11 @@ export const FrameUtils = {
     return merged;
   },
 
+  /**
+   * Draw frameB over frameA. Opaque pixels of frameB replace the ones of
+   * frameA, partially transparent ones are composed over them, as in the
+   * exported images.
+   */
   mergeFrames_(frameA: Frame, frameB: Frame): void {
     const transparentColorInt = colorToInt(Constants.TRANSPARENT_COLOR);
     for (
@@ -97,11 +102,8 @@ export const FrameUtils = {
       i < length;
       ++i
     ) {
-      if (
-        frameB.pixels[i] != transparentColorInt &&
-        frameA.pixels[i] != frameB.pixels[i]
-      ) {
-        frameA.pixels[i] = frameB.pixels[i];
+      if (frameB.pixels[i] != transparentColorInt) {
+        frameA.pixels[i] = blendColors(frameA.pixels[i], frameB.pixels[i]);
       }
     }
   },
@@ -155,7 +157,9 @@ export const FrameUtils = {
       targetHeight,
       smoothing
     );
-    return FrameUtils.createFromImage(resizedImage);
+    // Without smoothing, the resized pixels keep the colors of the frame,
+    // including their opacity.
+    return FrameUtils.createFromImage(resizedImage, !smoothing);
   },
 
   removeTransparency(frame: Frame): void {
@@ -237,21 +241,28 @@ export const FrameUtils = {
 
   /**
    * Create a Frame array from an Image object.
-   * Transparent pixels will either be converted to completely opaque or completely transparent pixels.
+   * By default, transparent pixels will either be converted to completely opaque or
+   * completely transparent pixels. If preserveOpacity is true, their opacity is kept.
    *
    * @param  {Image} image source image
    * @param  {Number} frameCount number of frames in the spritesheet
+   * @param  {boolean} preserveOpacity set to true to preserve the opacity
    * @return {Array<Frame>}
    */
   createFramesFromSpritesheet(
     image: HTMLImageElement | HTMLCanvasElement,
-    frameCount: number
+    frameCount: number,
+    preserveOpacity?: boolean
   ): Frame[] {
     const layout = [];
     for (let i = 0; i < frameCount; i++) {
       layout.push([i]);
     }
-    const chunkFrames = FrameUtils.createFramesFromChunk(image, layout);
+    const chunkFrames = FrameUtils.createFramesFromChunk(
+      image,
+      layout,
+      preserveOpacity
+    );
     return chunkFrames.map(function (chunkFrame: ChunkFrame) {
       return chunkFrame.frame;
     });
@@ -259,15 +270,18 @@ export const FrameUtils = {
 
   /**
    * Create a Frame array from an Image object.
-   * Transparent pixels will either be converted to completely opaque or completely transparent pixels.
+   * By default, transparent pixels will either be converted to completely opaque or
+   * completely transparent pixels. If preserveOpacity is true, their opacity is kept.
    *
    * @param  {Image} image source image
    * @param  {Array <Array>} layout description of the frame indexes expected to be found in the chunk
+   * @param  {boolean} preserveOpacity set to true to preserve the opacity
    * @return {Array<Object>} array of objects containing: {index: frame index, frame: frame instance}
    */
   createFramesFromChunk(
     image: HTMLImageElement | HTMLCanvasElement,
-    layout: number[][]
+    layout: number[][],
+    preserveOpacity?: boolean
   ): ChunkFrame[] {
     const width = image.width;
     const height = image.height;
@@ -302,7 +316,8 @@ export const FrameUtils = {
           0,
           0,
           frameWidth,
-          frameHeight
+          frameHeight,
+          preserveOpacity
         );
         chunkFrames.push({
           index: layout[i][j],

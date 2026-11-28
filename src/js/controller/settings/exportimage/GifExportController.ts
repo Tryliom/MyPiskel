@@ -7,7 +7,7 @@ import { Dom } from "@/utils/Dom";
 import { FileUtils } from "@/utils/FileUtils";
 import { ImageResizer } from "@/utils/ImageResizer";
 import { UserSettings } from "@/utils/UserSettings";
-import { assertInitialized } from "@/utils/core";
+import { assertInitialized, colorAlpha } from "@/utils/core";
 import type { PublicPiskelController } from "@/controller/piskel/PublicPiskelController";
 import { AbstractSettingController } from "@/controller/settings/AbstractSettingController";
 import type { ExportController } from "./ExportController";
@@ -107,9 +107,15 @@ export class GifExportController extends AbstractSettingController {
     ).getCurrentColors();
 
     const layers = this.piskelController.getLayers();
-    const isTransparent = layers.some(function (l) {
-      return l.isTransparent();
-    });
+    // GIF pixels are either opaque or transparent: layers with an opacity below
+    // 1 and partially transparent pixels are rendered on white.
+    const isTransparent =
+      layers.some(function (l) {
+        return l.isTransparent();
+      }) ||
+      currentColors.some(function (color: string) {
+        return colorAlpha(color) < 255;
+      });
     const preserveColors =
       !isTransparent && currentColors.length < MAX_GIF_COLORS;
 

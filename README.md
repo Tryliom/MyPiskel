@@ -1,6 +1,51 @@
 Piskel 
 ======
 
+## MyPiskel: changes from the original Piskel
+
+MyPiskel is a fork of [Piskel](https://github.com/piskelapp/piskel) with the
+following changes.
+
+### Partially transparent pixels
+
+- The primary and secondary color pickers have an opacity slider, and accept
+  colors typed as `rgba(r, g, b, a)`.
+- Drawing with a partially transparent color replaces the pixels with that
+  color, instead of blending it over them. Lighten and darken keep the opacity
+  of the pixels.
+- Partially transparent pixels show the layers below through them, on the
+  canvas, in the preview and in exports. Merging a layer down composes them
+  over the layer below.
+- The "Current colors" palette lists partially transparent colors with their
+  opacity, over a checkerboard.
+- `.piskel` files, browser saves, backups and undo keep the opacity of each
+  pixel. The file format is unchanged: files from the original Piskel open
+  as before, and MyPiskel files open in the original Piskel, where partially
+  transparent pixels become either opaque or transparent.
+- GIF has no partial transparency: such pixels are blended with white.
+
+### Desktop application
+
+- The desktop application is named MyPiskel (`MyPiskel.exe`), with the Piskel
+  icon, and keeps its data apart from the original Piskel.
+- Double-clicking a `.piskel` file opens it in a new MyPiskel window, whether
+  MyPiskel is running or not, and `ctrl+S` saves back to it. The application
+  quits when its last window is closed.
+- On Windows, MyPiskel associates `.piskel` files with itself for the current
+  user when it starts, unless another program already opens them. The macOS
+  build declares `.piskel` files too.
+- What the application does when it starts and opens files is logged in
+  `piskel-desktop.log`, in the system's temporary folder.
+
+### Fixes
+
+- The "Create a new sprite" button of the desktop header shows its `+` again.
+
+### Development
+
+- A `.gitattributes` file keeps LF line endings on every platform, as Biome
+  expects.
+
 [![E2E Tests](https://github.com/piskelapp/piskel/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/piskelapp/piskel/actions/workflows/ci.yml)
 
 Piskel is an easy-to-use sprite editor. It can be used to create game sprites, animations, pixel-art...

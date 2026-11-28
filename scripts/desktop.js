@@ -46,13 +46,13 @@ const configs = {
     targets: [{ platform: 'osx', arch: 'x64' }],
     outDir: DESKTOP_DIR,
     app: {
-      name: 'Piskel',
+      name: 'MyPiskel',
       icon: './misc/desktop/nw.icns',
       LSApplicationCategoryType: 'public.app-category.graphics-design',
-      CFBundleIdentifier: 'com.piskelapp.piskel',
-      CFBundleName: 'Piskel',
-      CFBundleDisplayName: 'Piskel',
-      CFBundleSpokenName: 'Piskel',
+      CFBundleIdentifier: 'com.piskelapp.mypiskel',
+      CFBundleName: 'MyPiskel',
+      CFBundleDisplayName: 'MyPiskel',
+      CFBundleSpokenName: 'MyPiskel',
       CFBundleVersion: releaseVersion,
       CFBundleShortVersionString: releaseVersion,
       NSHumanReadableCopyright: 'Copyright 2025 Piskel contributors',
@@ -104,6 +104,43 @@ function ensureShasums(version) {
   });
 }
 
+/**
+ * Declare .piskel files in the Info.plist of the macOS application, so that
+ * Finder opens them with Piskel. The launcher (src/desktop-launcher.ts) opens
+ * each file in a new window. plutil only exists on macOS.
+ */
+function registerPiskelDocumentType(outDir) {
+  if (process.platform !== 'darwin') {
+    console.warn('  Not on macOS: .piskel files are not associated with the app.');
+    return;
+  }
+  var findPlists = function (dir) {
+    var found = [];
+    for (var entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      var fullPath = path.join(dir, entry.name);
+      if (entry.isDirectory() && entry.name.endsWith('.app')) {
+        var plist = path.join(fullPath, 'Contents', 'Info.plist');
+        if (fs.existsSync(plist)) {
+          found.push(plist);
+        }
+      } else if (entry.isDirectory()) {
+        found = found.concat(findPlists(fullPath));
+      }
+    }
+    return found;
+  };
+  var documentTypes = JSON.stringify([{
+    CFBundleTypeName: 'Piskel sprite',
+    CFBundleTypeRole: 'Editor',
+    CFBundleTypeExtensions: ['piskel'],
+    LSHandlerRank: 'Owner'
+  }]);
+  for (var plist of findPlists(outDir)) {
+    console.log('  Declaring .piskel files in ' + plist);
+    execSync('plutil -replace CFBundleDocumentTypes -json \'' + documentTypes + '\' "' + plist + '"');
+  }
+}
+
 async function main() {
   var config = configs[platform];
   if (!config) {
@@ -153,7 +190,15 @@ async function main() {
     if (config.app) {
       nwOptions.app = config.app;
     }
+    if (target.platform === 'win') {
+      // MyPiskel.exe, with the Piskel icon, also shown for the .piskel files
+      // it opens. Its name tells it apart from the original Piskel.
+      nwOptions.app = { name: 'MyPiskel', icon: './misc/desktop/logo.ico' };
+    }
     await nwbuild(nwOptions);
+    if (target.platform === 'osx') {
+      registerPiskelDocumentType(targetOutDir);
+    }
   }
 
   console.log('\nDesktop build complete.');

@@ -2,6 +2,7 @@ import { Constants } from "@/Constants";
 import { Events } from "@/Events";
 import { app } from "@/app";
 import type { JQueryEvent } from "@/lib/jquery-1.8.0";
+import type { TinyColor } from "@/lib/spectrum/spectrum";
 import { Shortcuts } from "@/service/keyboard/Shortcuts";
 import { Dom } from "@/utils/Dom";
 import { UserSettings } from "@/utils/UserSettings";
@@ -39,14 +40,20 @@ export class PaletteController {
       showPalette: true,
       showButtons: false,
       showInput: true,
+      // The alpha slider sets the opacity of the pixels drawn with the color.
+      showAlpha: true,
       palette: [["rgba(0,0,0,0)"]],
       clickoutFiresChange: true,
       getDisplayFormat: function (): string {
         return UserSettings.get(UserSettings.COLOR_FORMAT);
       },
 
-      beforeShow: function (tinycolor: { setAlpha: (arg0: number) => void }) {
-        tinycolor.setAlpha(1);
+      beforeShow: function (tinycolor: TinyColor) {
+        // Opening the picker on the transparent color starts from an opaque
+        // color, otherwise picking a hue would have no visible effect.
+        if (tinycolor.getAlpha() === 0) {
+          tinycolor.setAlpha(1);
+        }
       }
     };
 
@@ -80,19 +87,29 @@ export class PaletteController {
    */
   onPickerChange_(evt: JQueryEvent): void {
     const inputPicker = evt.target as HTMLInputElement;
-    let color = inputPicker.value;
-
-    if (color != Constants.TRANSPARENT_COLOR) {
-      // Unless the color is TRANSPARENT_COLOR, format it to hexstring, as
-      // expected by the rest of the application.
-      color = window.tinycolor(color).toHexString();
-    }
+    const color = PaletteController.formatPickerColor(inputPicker.value);
 
     if (assertInitialized(evt.data, "data").isPrimary) {
       this.setPrimaryColor_(color);
     } else {
       this.setSecondaryColor_(color);
     }
+  }
+
+  /**
+   * Format a color from the picker as expected by the rest of the
+   * application: TRANSPARENT_COLOR when it is fully transparent, an rgba()
+   * string when it is partially transparent, and a hex string otherwise.
+   */
+  static formatPickerColor(value: string): string {
+    const tinycolor = window.tinycolor(value);
+    const alpha = tinycolor.getAlpha();
+    if (alpha === 0) {
+      return Constants.TRANSPARENT_COLOR;
+    } else if (alpha < 1) {
+      return tinycolor.toRgbString();
+    }
+    return tinycolor.toHexString();
   }
 
   /**

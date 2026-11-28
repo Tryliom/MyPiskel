@@ -1,0 +1,7 @@
+# Line endings: LF everywhere, as Biome expects ("lineEnding": "lf" in
+# biome.jsonc), whatever the core.autocrlf setting of the machine.
+* text=auto eol=lf
+
+# Windows scripts keep CRLF.
+*.cmd text eol=crlf
+*.bat text eol=crlf

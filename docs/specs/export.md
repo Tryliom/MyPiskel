@@ -32,9 +32,11 @@ Shared by all tabs at the top of the Export drawer:
 - `export.gif` Downloads an animated GIF at the sprite's FPS.
 - `export.gif-loop` **Loop repeatedly** checkbox (on by default); off plays
   once.
-- `export.gif-transparency` If the sprite has fewer than 256 colors and no
-  layer has an opacity below 1, an unused color is picked as the GIF's
-  transparent color. Otherwise transparent pixels are rendered on white.
+- `export.gif-transparency` If the sprite has fewer than 256 colors, no
+  layer has an opacity below 1 and no pixel is partially transparent, an
+  unused color is picked as the GIF's transparent color. Otherwise
+  transparent pixels are rendered on white, and partially transparent ones
+  are blended with white.
 - `export.gif-warning` A warning is shown when the sprite has 256 colors or
   more.
 

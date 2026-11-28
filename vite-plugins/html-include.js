@@ -1,6 +1,7 @@
 /**
  * Vite plugin that processes @@include() directives and @@variable
- * replacements in src/index.html, then emits the result as index.html.
+ * replacements in src/index.html and src/desktop.html, then emits the results
+ * as index.html and desktop.html.
  */
 
 const fs = require('fs');
@@ -63,6 +64,15 @@ function htmlInclude(options = {}) {
         type: 'asset',
         fileName: 'index.html',
         source: html,
+      });
+
+      // Entry point of the desktop application (package.json "main"), which
+      // opens the editor windows.
+      const desktopPath = path.resolve(srcDir, 'desktop.html');
+      this.emitFile({
+        type: 'asset',
+        fileName: 'desktop.html',
+        source: replaceVariables(resolveIncludes(fs.readFileSync(desktopPath, 'utf-8'), srcDir)),
       });
     },
 

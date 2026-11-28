@@ -5,9 +5,12 @@ import { assertInitialized } from "@/utils/core";
 
 export class BeforeUnloadService {
   piskelController: PublicPiskelController;
+  // The user already confirmed closing the window, in the NW.js close handler.
+  isCloseConfirmed: boolean;
 
   constructor(piskelController: PublicPiskelController) {
     this.piskelController = piskelController;
+    this.isCloseConfirmed = false;
   }
 
   init(): void {
@@ -31,6 +34,8 @@ export class BeforeUnloadService {
         return false;
       }
     }
+    // Closing unloads the page: don't ask a second time from "beforeunload".
+    this.isCloseConfirmed = true;
     win.close(true);
   }
 
@@ -39,6 +44,7 @@ export class BeforeUnloadService {
     // nature of IndexedDB.
     assertInitialized(app.backupService, "backupService").backup();
     if (
+      !this.isCloseConfirmed &&
       assertInitialized(app.savedStatusService, "savedStatusService").isDirty()
     ) {
       const confirmationMessage =

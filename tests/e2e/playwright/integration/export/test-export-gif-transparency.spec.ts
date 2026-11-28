@@ -98,6 +98,30 @@ test.describe('GIF transparency', () => {
     expectNearlyWhite(gif.rgbAt(0, 1, 0));
   });
 
+  test('a partially transparent pixel should render transparent pixels on white', { tag: ['@export.gif-transparency'] }, async ({ page }) => {
+    // Start from an empty sprite, and draw a half transparent black pixel.
+    await openEditor(page);
+    await setPiskelFromGrid(page, gridFromColorRows(['..']));
+    await clickTool(page, 'tool-pen');
+    await setPrimaryColor(page, 'rgba(0, 0, 0, 0.5)');
+    await drawAtPixel(page, 0, 0);
+    expect(await readPixelRows(page, 2, 1)).toEqual(['X.']);
+    await waitFor(async () => (await getCurrentPiskelColorCount(page)) === 1);
+
+    // Download the GIF.
+    await openExportSettingsPanel(page);
+    const gif = await downloadGifExport(page);
+
+    // The GIF has no transparent color: the empty pixel is white, and the half
+    // transparent black is a gray, blended with white.
+    expect(gif.hasTransparentColor).toBe(false);
+    expectNearlyWhite(gif.rgbAt(0, 1, 0));
+    for (const component of gif.rgbAt(0, 0, 0)) {
+      expect(component).toBeGreaterThan(100);
+      expect(component).toBeLessThan(155);
+    }
+  });
+
   test('a sprite with too many colors should render transparent pixels on white', { tag: ['@export.gif-transparency'] }, async ({ page }) => {
     // Import a sprite with too many colors.
     await openEditor(page);

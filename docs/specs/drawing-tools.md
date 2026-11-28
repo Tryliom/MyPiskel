@@ -26,6 +26,10 @@ Common to all drawing tools:
   so shapes and strokes that extend past the edge are clipped.
 - `drawing-tools.transparent-color` Drawing with a transparent color is
   allowed and behaves like erasing.
+- `drawing-tools.partial-opacity` Drawing with a partially transparent
+  color replaces the pixels with that color, with its opacity, instead of
+  blending it over them: going over a pixel twice doesn't make it more
+  opaque. Lighten keeps the opacity of the pixels it changes.
 
 `alt`+click and middle-click pick a color whatever the tool, see
 [canvas.md](canvas.md).

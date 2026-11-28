@@ -193,6 +193,17 @@
             clickoutFiresChange = !opts.showButtons || opts.clickoutFiresChange;
 
 
+        // Piskel-specific : hex and names ignore alpha, use rgb for partially
+        // transparent colors so that their opacity is not lost.
+        function formatWithAlpha(color, format) {
+            if (color.getAlpha() < 1) {
+                if (!format || format === "hex" || format === "hex3" || format === "hex6" || format === "name") {
+                    return "rgb";
+                }
+            }
+            return format;
+        }
+
         function applyOptions() {
 
             if (opts.showPaletteOnly) {
@@ -671,7 +682,8 @@
 
             // Update the text entry input as it changes happen
             if (opts.showInput) {
-                var displayFormat = opts.getDisplayFormat();
+                // Piskel-specific : keep the opacity in the text input
+                var displayFormat = formatWithAlpha(realColor, opts.getDisplayFormat());
                 textInput.val(realColor.toString(displayFormat));
             }
 
@@ -718,7 +730,8 @@
             var color = get();
 
             if (isInput) {
-                boundElement.val(color.toString(currentPreferredFormat));
+                // Piskel-specific : keep the opacity in the input value
+                boundElement.val(color.toString(formatWithAlpha(color, currentPreferredFormat)));
             }
 
             var hasChanged = !tinycolor.equals(color, colorOnShow);

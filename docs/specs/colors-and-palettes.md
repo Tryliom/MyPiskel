@@ -17,8 +17,12 @@ Choose the colors to draw with, and keep reusable sets of colors
   format" preference.
 - `colors-and-palettes.swap` `X` or the swap button swaps them.
 - `colors-and-palettes.reset` `D` resets them to the defaults.
-- `colors-and-palettes.picker-opaque` The color pickers offer a transparent
-  swatch; any other color they produce is fully opaque.
+- `colors-and-palettes.picker-opacity` Each color picker has an opacity
+  slider, and offers a transparent swatch. A partially transparent color is
+  shown, and can be typed, in RGBA (`rgba(255, 0, 0, 0.5)`), whatever the
+  "color format" preference. A picker opened on the transparent color shows
+  it opaque, so that picking a hue is visible; other colors keep their
+  opacity.
 
 The color picker tool, `alt`+click and middle-click on the canvas pick
 colors from the sprite (see [drawing-tools.md](drawing-tools.md) and
@@ -40,7 +44,9 @@ colors from the sprite (see [drawing-tools.md](drawing-tools.md) and
   swatch shows the primary highlight.
 - `colors-and-palettes.current-colors` **Current colors** is a built-in,
   always-present palette listing the colors used in the sprite, updated as
-  you draw. It is the default palette.
+  you draw. It is the default palette. Partially transparent colors are
+  listed with their opacity, apart from their opaque versions, over a
+  checkerboard.
 - `colors-and-palettes.current-colors-order` Current colors gathers the
   colors of every layer and frame, without transparent, and not in order of
   use: very dark colors by lightness, then very bright colors by lightness,

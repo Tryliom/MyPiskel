@@ -98,7 +98,7 @@
     },
     {
       // Excluded due to @@include template directives
-      "includes": ["src/index.html"],
+      "includes": ["src/index.html", "src/desktop.html"],
       "linter": {
         "enabled": false
       },

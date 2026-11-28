@@ -406,16 +406,22 @@ export const setPenSize = async (page: Page, size: number): Promise<void> => {
  * Convert a hex color string to Piskel's ABGR integer format.
  * Matches the format returned by getPixelColor().
  * Transparent (alpha=0) maps to 0.
+ * `alpha` is the opacity of the color, from 0 to 255 (opaque by default).
  */
-export const colorToInt = (hex: string): number => {
+export const colorToInt = (hex: string, alpha = 255): number => {
+  if (alpha === 0) {
+    return 0;
+  }
   // Remove # prefix
   const h = hex.replace("#", "");
   const r = parseInt(h.substring(0, 2), 16);
   const g = parseInt(h.substring(2, 4), 16);
   const b = parseInt(h.substring(4, 6), 16);
-  const a = 255;
-  return ((a << 24) >>> 0) + (b << 16) + (g << 8) + r;
+  return ((alpha << 24) >>> 0) + (b << 16) + (g << 8) + r;
 };
+
+/** The opacity of a pixel value of getPixelColor(), from 0 to 255 */
+export const getAlpha = (color: number): number => color >>> 24;
 
 /** Transparent pixel value (alpha=0) */
 export const TRANSPARENT = 0;
@@ -857,6 +863,57 @@ export const getPrimaryColor = async (page: Page): Promise<string> => {
     }
     return color.toHexString();
   });
+};
+
+/** Get the opacity of the current primary color, from 0 to 1 */
+export const getPrimaryColorOpacity = async (page: Page): Promise<number> => {
+  return await page.evaluate(() => {
+    const el = document.querySelector('[data-test-id="primary-color-picker"]');
+    return (window as any).$(el).spectrum("get").getAlpha();
+  });
+};
+
+/** Open the primary color picker, by clicking it */
+export const openPrimaryColorPicker = async (page: Page): Promise<void> => {
+  await page.evaluate(() =>
+    document.querySelectorAll(".tooltip").forEach((t) => t.remove())
+  );
+  await page
+    .locator('[data-test-id="primary-color-picker"]')
+    .locator("..")
+    .locator(".sp-replacer")
+    .click();
+  await expect(page.locator(".sp-container:not(.sp-hidden)")).toBeVisible();
+};
+
+/** Close the primary color picker, keeping its color */
+export const closePrimaryColorPicker = async (page: Page): Promise<void> => {
+  // Dismiss the picker via Spectrum's hide API and restore keyboard focus
+  await page.evaluate((selector) => {
+    const $ = (window as any).$;
+    $(selector).spectrum("hide");
+    (document.activeElement as HTMLElement)?.blur();
+  }, '[data-test-id="primary-color-picker"]');
+  await expect(page.locator(".sp-container:not(.sp-hidden)")).toHaveCount(0);
+};
+
+/**
+ * Open the primary color picker, click its opacity slider at `ratio` of its
+ * width (0 on the left, 1 on the right), and close the picker.
+ */
+export const clickPrimaryColorOpacitySlider = async (
+  page: Page,
+  ratio: number
+): Promise<void> => {
+  await openPrimaryColorPicker(page);
+  const slider = page.locator(".sp-container:not(.sp-hidden) .sp-alpha");
+  await expect(slider).toBeVisible();
+  const box = await slider.boundingBox();
+  if (!box) {
+    throw new Error("The opacity slider has no size");
+  }
+  await page.mouse.click(box.x + box.width * ratio, box.y + box.height / 2);
+  await closePrimaryColorPicker(page);
 };
 
 /**
@@ -1567,6 +1624,83 @@ export const screenshotSettledCanvas = async (page: Page): Promise<Buffer> => {
  * waiting for the canvas to update. Layer preview draws these layers on their own
  * canvases, with the layer's opacity in the pixels and the preference in the CSS.
  */
+/**
+ * Read the [r, g, b, a] color that the canvas shows at a sprite pixel for the
+ * current layer: the frame, with the overlay of the tool in use drawn over it.
+ */
+export const getCurrentLayerColorOnCanvas = async (
+  page: Page,
+  col: number,
+  row: number
+): Promise<number[]> => {
+  return await page.evaluate(
+    ({ col, row }) => {
+      const { x, y } =
+        window.pskl.app.drawingController.getScreenCoordinates(col, row);
+      const readColor = (selector: string) => {
+        const canvas = document.querySelector<HTMLCanvasElement>(selector)!;
+        const { left, top } = canvas.getBoundingClientRect();
+        return Array.from(
+          canvas
+            .getContext("2d")!
+            .getImageData(Math.floor(x - left), Math.floor(y - top), 1, 1).data
+        );
+      };
+      const [fr, fg, fb, fa] = readColor(".drawing-canvas");
+      const [or, og, ob, oa] = readColor(".canvas-overlay");
+      // Draw the overlay over the frame, as the browser does.
+      const top = oa / 255;
+      const bottom = (fa / 255) * (1 - top);
+      const alpha = top + bottom;
+      if (alpha === 0) {
+        return [0, 0, 0, 0];
+      }
+      const blend = (o: number, f: number) =>
+        Math.round((o * top + f * bottom) / alpha);
+      return [blend(or, fr), blend(og, fg), blend(ob, fb), Math.round(alpha * 255)];
+    },
+    { col, row }
+  );
+};
+
+/** Press the left button of the mouse on a sprite pixel, without releasing it */
+export const pressMouseAtPixel = async (
+  page: Page,
+  col: number,
+  row: number
+): Promise<void> => {
+  const { x, y } = await getPixelScreenPosition(page, col, row);
+  await moveMouseOntoCanvas(page, x, y);
+  await page.mouse.down();
+};
+
+/**
+ * Read the [r, g, b, a] color that the canvas shows at a sprite pixel for the
+ * layers below the current one, composed together.
+ */
+export const getLayersBelowColorOnCanvas = async (
+  page: Page,
+  col: number,
+  row: number
+): Promise<number[]> => {
+  return await page.evaluate(
+    ({ col, row }) => {
+      const { x, y } =
+        window.pskl.app.drawingController.getScreenCoordinates(col, row);
+      const canvas = document.querySelector<HTMLCanvasElement>(
+        ".layers-below-canvas"
+      )!;
+      const { left, top } = canvas.getBoundingClientRect();
+      return Array.from(
+        canvas
+          .getContext("2d")!
+          .getImageData(Math.floor(x - left), Math.floor(y - top), 1, 1).data
+      );
+    },
+    { col, row }
+  );
+};
+
 export const assertOtherLayerOpacityOnCanvas = async (
   page: Page,
   col: number,

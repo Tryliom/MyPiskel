@@ -1,3 +1,5 @@
+import { Constants } from "@/Constants";
+
 /**
  * Convert a rgb(Number, Number, Number) color to hexadecimal representation
  * @param  {Number} r red value, between 0 and 255
@@ -133,6 +135,63 @@ export function intToColor(input: number | string | null): string {
   colorCache[color] = intValue;
   colorCacheReverse[intValue] = color;
   return color;
+}
+
+/**
+ * Returns the alpha channel of a color, between 0 (transparent) and 255
+ * (opaque).
+ */
+export function colorAlpha(color: string | number): number {
+  return colorToInt(color) >>> 24;
+}
+
+/**
+ * Returns the color string the color pickers and palettes use for an int
+ * color: a hex string for an opaque color, an rgba() string when the color is
+ * partially transparent, and Constants.TRANSPARENT_COLOR when it is fully
+ * transparent.
+ */
+export function intToColorString(int: number): string {
+  const alpha = int >>> 24;
+  if (alpha === 255) {
+    return intToHex(int);
+  } else if (alpha === 0) {
+    return Constants.TRANSPARENT_COLOR;
+  }
+  return intToColor(int);
+}
+
+/**
+ * Composes the `top` color over the `bottom` color ("source-over"), as a
+ * canvas does when drawing a partially transparent pixel over another one.
+ * Both colors and the result are ints, as stored in a frame.
+ */
+export function blendColors(bottom: number, top: number): number {
+  const topAlpha = top >>> 24;
+  if (topAlpha === 255) {
+    return top;
+  }
+  const bottomAlpha = bottom >>> 24;
+  if (topAlpha === 0) {
+    return bottom;
+  }
+  if (bottomAlpha === 0) {
+    return top;
+  }
+
+  const ta = topAlpha / 255;
+  const ba = (bottomAlpha / 255) * (1 - ta);
+  const outAlpha = ta + ba;
+  const channel = function (shift: number): number {
+    const t = (top >>> shift) & 0xff;
+    const b = (bottom >>> shift) & 0xff;
+    return Math.round((t * ta + b * ba) / outAlpha);
+  };
+
+  const a = Math.round(outAlpha * 255);
+  return (
+    ((a << 24) >>> 0) + (channel(16) << 16) + (channel(8) << 8) + channel(0)
+  );
 }
 
 const reEntityMap: Record<string, RegExp> = {};

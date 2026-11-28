@@ -123,6 +123,7 @@ NW.js build uses the same bundle. `dest/prod` keeps this layout, because
 
 ```text
 index.html
+desktop.html
 logo.png
 js/piskel-packaged-{version}.js(.map)
 js/piskel-packaged-min-{version}.js(.map)
@@ -146,6 +147,17 @@ bundle, then calls `app.init()` from `window._onPiskelReady`.
 It runs as an inline classic script: no `import` or `export`, so no helpers
 such as `Dom.getElement`, and its IIFE stays to keep its variables out of the
 global scope. The TypeScript rules still apply.
+
+### Desktop launcher
+
+`desktop.html` is the `main` page of the NW.js application, in
+`package.json`. It inlines `src/desktop-launcher.ts` the same way, under the
+same rules. Its window stays hidden: it opens an editor window (`index.html`)
+per `.piskel` file the application is started with, or an empty one, and
+another one for each file opened while the application runs. The path of the
+file to open goes in the `open` parameter of the editor URL, which
+`DesktopStorageService.loadLaunchFile` reads. Outside of NW.js, the launcher
+redirects to `index.html`.
 
 ### Window bridge
 

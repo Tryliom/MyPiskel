@@ -1,4 +1,4 @@
-import test, { Page } from "@playwright/test";
+import test, { expect, Page } from "@playwright/test";
 import {
   assertEmptyPaletteMessage,
   assertFrameCount,
@@ -36,6 +36,12 @@ import {
   wait,
   waitForGrid,
   assertColorRows,
+  clickPrimaryColorOpacitySlider,
+  closePrimaryColorPicker,
+  colorToInt,
+  getPixelColor,
+  getPrimaryColorOpacity,
+  openPrimaryColorPicker,
 } from "../../testutils";
 
 /** 10x10 frames */
@@ -184,15 +190,16 @@ test.describe('Selecting colors with the keyboard', () => {
 });
 
 test.describe('Color pickers', () => {
-  test('should make a typed color fully opaque', { tag: ['@colors-and-palettes.picker-opaque'] }, async ({ page }) => {
+  test('should keep the opacity of a typed color', { tag: ['@colors-and-palettes.picker-opacity'] }, async ({ page }) => {
     await openEditor(page);
     await setPiskelFromGrid(page, gridFromRows(EMPTY));
 
     // Type a color that is half transparent.
     await setPrimaryColor(page, 'rgba(255, 0, 0, 0.5)');
     await assertPrimaryColor(page, RED);
+    expect(await getPrimaryColorOpacity(page)).toBe(0.5);
 
-    // It draws fully opaque.
+    // It draws half transparent red: 0.5 * 255 rounds to 128.
     await clickTool(page, 'tool-pen');
     await drawAtPixel(page, 0, 0);
     await assertColorRows(page, [
@@ -207,9 +214,56 @@ test.describe('Color pickers', () => {
       '..........',
       '..........',
     ]);
+    expect(await getPixelColor(page, 0, 0)).toBe(colorToInt(RED, 128));
   });
 
-  test('should offer a transparent swatch', { tag: ['@colors-and-palettes.picker-opaque'] }, async ({ page }) => {
+  test('should set the opacity with the slider', { tag: ['@colors-and-palettes.picker-opacity'] }, async ({ page }) => {
+    await openEditor(page);
+    await setPiskelFromGrid(page, gridFromRows(EMPTY));
+    await setPrimaryColor(page, RED);
+    expect(await getPrimaryColorOpacity(page)).toBe(1);
+
+    // Click the middle of the opacity slider.
+    await clickPrimaryColorOpacitySlider(page, 0.5);
+
+    // The color is still red, about half transparent.
+    await assertPrimaryColor(page, RED);
+    const opacity = await getPrimaryColorOpacity(page);
+    expect(opacity).toBeGreaterThan(0.4);
+    expect(opacity).toBeLessThan(0.6);
+
+    // It draws with that opacity.
+    await clickTool(page, 'tool-pen');
+    await drawAtPixel(page, 0, 0);
+    expect(await getPixelColor(page, 0, 0)).toBe(
+      colorToInt(RED, Math.round(opacity * 255))
+    );
+  });
+
+  test('should keep the opacity when opening the picker again', { tag: ['@colors-and-palettes.picker-opacity'] }, async ({ page }) => {
+    await openEditor(page);
+    await setPrimaryColor(page, 'rgba(255, 0, 0, 0.5)');
+    expect(await getPrimaryColorOpacity(page)).toBe(0.5);
+
+    // Open and close the picker: the opacity doesn't change.
+    await openPrimaryColorPicker(page);
+    expect(await getPrimaryColorOpacity(page)).toBe(0.5);
+    await closePrimaryColorPicker(page);
+    expect(await getPrimaryColorOpacity(page)).toBe(0.5);
+  });
+
+  test('should open the picker opaque on the transparent color', { tag: ['@colors-and-palettes.picker-opacity'] }, async ({ page }) => {
+    await openEditor(page);
+    await clickTransparentSwatchOfPrimaryColor(page);
+    await assertPrimaryColor(page, TRANSPARENT_COLOR);
+    await closePrimaryColorPicker(page);
+
+    // Opening the picker again shows an opaque color, so that picking a hue is visible.
+    await openPrimaryColorPicker(page);
+    expect(await getPrimaryColorOpacity(page)).toBe(1);
+  });
+
+  test('should offer a transparent swatch', { tag: ['@colors-and-palettes.picker-opacity'] }, async ({ page }) => {
     await openEditor(page);
     await assertPrimaryColor(page, '#000000');
 
@@ -220,6 +274,28 @@ test.describe('Color pickers', () => {
 });
 
 test.describe('Current colors palette', () => {
+  test('should list partially transparent colors with their opacity', { tag: ['@colors-and-palettes.current-colors'] }, async ({ page }) => {
+    await openEditor(page);
+    await setPiskelFromGrid(page, gridFromRows(EMPTY));
+
+    // Draw a half transparent blue pixel.
+    await clickTool(page, 'tool-pen');
+    await setPrimaryColor(page, 'rgba(0, 0, 255, 0.5)');
+    await drawAtPixel(page, 0, 0);
+    expect(await getPixelColor(page, 0, 0)).toBe(colorToInt(BLUE, 128));
+
+    // Current colors lists it with its opacity.
+    await assertPaletteSwatches(page, ['rgba(0, 0, 255, 0.5)']);
+
+    // Picking the swatch gives back the half transparent blue.
+    await setPrimaryColor(page, RED);
+    await getPaletteSwatch(page, 'rgba(0, 0, 255, 0.5)').click();
+    await assertPrimaryColor(page, BLUE);
+    expect(await getPrimaryColorOpacity(page)).toBe(0.5);
+    await drawAtPixel(page, 1, 1);
+    expect(await getPixelColor(page, 1, 1)).toBe(colorToInt(BLUE, 128));
+  });
+
   test('should sort the colors by group, not in order of use', { tag: ['@colors-and-palettes.current-colors-order'] }, async ({ page }) => {
     await openEditor(page);
 

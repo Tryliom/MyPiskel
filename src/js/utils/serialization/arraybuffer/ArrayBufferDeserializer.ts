@@ -131,7 +131,8 @@ export const ArrayBufferDeserializer = {
       image.onload = function () {
         const frames = FrameUtils.createFramesFromSpritesheet(
           image,
-          layer.frameCount
+          layer.frameCount,
+          true
         );
         frames.forEach(function (frame: Frame) {
           model.addFrame(frame);
