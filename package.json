@@ -37,6 +37,8 @@
     "visual:local": "VISUAL_LOCAL=1 npx playwright test --project=visual",
     "visual:storyboard": "node scripts/visual-storyboard.js",
     "unit-tests": "vitest run",
+    "unit-tests:convert": "node --test \"bin/lib/*.test.js\"",
+    "mypiskel": "node bin/mypiskel.js",
     "unit-tests:watch": "vitest",
     "test": "npm run unit-tests; npm run e2e",
     "test-ci": "bash ./run-test-ci.sh",

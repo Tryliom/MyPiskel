@@ -12,12 +12,20 @@
    * closed.
    *
    * On Windows, the launcher also associates .piskel files with Piskel for the
-   * current user, so that they can be opened with a double-click.
+   * current user, so that they can be opened with a double-click, and adds
+   * "Convert to Aseprite" and "Convert to .piskel" to the right-click menu of
+   * .piskel and Aseprite files. These run Piskel with the "convert" command,
+   * which converts the files next to them without opening a window.
    */
   const EDITOR_PAGE = "index.html";
   // Name of the editor URL parameter holding the path of the file to open.
   const OPEN_FILE_PARAM = "open";
   const PISKEL_EXTENSION = ".piskel";
+  const ASEPRITE_EXTENSIONS = [".aseprite", ".ase"];
+  // First argument of the command converting files, from the right-click menu.
+  const CONVERT_COMMAND = "convert";
+  // How long a conversion notification shows before Piskel quits.
+  const CONVERT_NOTIFICATION_DELAY = 4000;
   // On macOS, the files the application is started with arrive as "open"
   // events shortly after startup, rather than in the command line.
   const MAC_OPEN_EVENT_DELAY = 500;
@@ -42,6 +50,8 @@
   );
 
   let hasOpenedEditor = false;
+  // Conversions in progress, which keep the application running.
+  let isConverting = false;
   let isQuitting = false;
   // Editor windows asked for, but not created yet.
   let pendingEditorCount = 0;
@@ -76,6 +86,7 @@
       });
       if (
         !isQuitting &&
+        !isConverting &&
         hasOpenedEditor &&
         pendingEditorCount === 0 &&
         editors.length === 0
@@ -134,12 +145,9 @@
       .filter(isPiskelFile);
   };
 
-  /**
-   * Find the .piskel files in a command line, where paths with spaces are
-   * quoted.
-   */
-  const parseCommandLine = function (commandLine: string): string[] {
-    if (isPiskelFile(commandLine)) {
+  /** Split a command line into arguments; paths with spaces are quoted. */
+  const splitCommandLine = function (commandLine: string): string[] {
+    if (fs.existsSync(commandLine)) {
       // A single path, with spaces but no quotes, as on macOS.
       return [commandLine];
     }
@@ -150,21 +158,108 @@
       tokens.push(match[1] !== undefined ? match[1] : match[2]);
       match = tokenRegex.exec(commandLine);
     }
-    // The application itself and its options are not .piskel files.
-    return findPiskelFiles(tokens);
+    return tokens;
   };
 
   /**
-   * Find the .piskel files of an "open" event. NW.js documents a whole
-   * command line, but some versions give an array of them: accept both.
+   * The arguments of an "open" event. NW.js documents a whole command line,
+   * but some versions give an array of them: accept both.
    */
   const parseOpenEvent = function (args: unknown): string[] {
     const commandLines = Array.isArray(args) ? args : [args];
-    let files: string[] = [];
+    let tokens: string[] = [];
     commandLines.forEach(function (commandLine: unknown) {
-      files = files.concat(parseCommandLine(String(commandLine)));
+      tokens = tokens.concat(splitCommandLine(String(commandLine)));
     });
-    return files;
+    return tokens;
+  };
+
+  const isConvertibleFile = function (filePath: string): boolean {
+    const lowerCase = filePath.toLowerCase();
+    const extensions = [PISKEL_EXTENSION].concat(ASEPRITE_EXTENSIONS);
+    const hasExtension = extensions.some(function (extension) {
+      return lowerCase.endsWith(extension);
+    });
+    return hasExtension && fs.existsSync(filePath);
+  };
+
+  /** Show a system notification, when the system allows it. */
+  const notify = function (title: string, body: string): void {
+    try {
+      new Notification(title, { body: body });
+    } catch (e) {
+      log("Could not show a notification: " + String(e));
+    }
+  };
+
+  /**
+   * Convert .piskel files to Aseprite and Aseprite files to .piskel, next to
+   * them, with the converter of bin/lib/piskel-convert.js.
+   */
+  const convertFiles = function (files: string[]): void {
+    isConverting = true;
+    files.forEach(function (file) {
+      log("Converting " + file);
+      try {
+        const result = window.piskelConvert.convertFile(file);
+        result.warnings.forEach(function (warning) {
+          log("Warning: " + warning);
+        });
+        const warnings = result.warnings.length
+          ? "\n" + result.warnings.join("\n")
+          : "";
+        notify(
+          appTitle + ": converted " + path.basename(file),
+          "Created " + path.basename(result.outputPath) + warnings
+        );
+        log("Created " + result.outputPath);
+      } catch (e) {
+        log("Could not convert " + file + ": " + String(e));
+        notify(
+          appTitle + ": could not convert " + path.basename(file),
+          String(e)
+        );
+      }
+    });
+    // Let the notifications show, then quit unless an editor is open.
+    window.setTimeout(function () {
+      isConverting = false;
+      if (!hasOpenedEditor) {
+        log("Conversion done, quitting");
+        isQuitting = true;
+        nw.App.quit();
+      } else {
+        quitIfNoEditor();
+      }
+    }, CONVERT_NOTIFICATION_DELAY);
+  };
+
+  /**
+   * Run Piskel's arguments: "convert <files>" converts files, otherwise each
+   * .piskel file opens in an editor window, or an empty one if there is none.
+   */
+  const runArguments = function (args: string[]): void {
+    const convertIndex = args.indexOf(CONVERT_COMMAND);
+    if (convertIndex !== -1) {
+      convertFiles(
+        args
+          .slice(convertIndex + 1)
+          .map(function (arg) {
+            return path.resolve(arg);
+          })
+          .filter(isConvertibleFile)
+      );
+      return;
+    }
+    // The application itself and its options are not .piskel files.
+    const files = findPiskelFiles(args);
+    if (files.length === 0) {
+      openEditorWindow();
+    } else {
+      files.forEach(function (file) {
+        openEditorWindow(file);
+      });
+    }
   };
 
   /**
@@ -182,10 +277,11 @@
 
     const progId = appTitle + ".piskel";
     const classesKey = "HKCU\\Software\\Classes\\";
-    const setDefaultValue = function (key: string, value: string): void {
+    const setValue = function (key: string, name: string, value: string): void {
+      const valueArgs = name ? ["/v", name] : ["/ve"];
       childProcess.execFile(
         "reg",
-        ["add", classesKey + key, "/ve", "/d", value, "/f"],
+        ["add", classesKey + key].concat(valueArgs, ["/d", value, "/f"]),
         function (err) {
           if (err) {
             log("Could not write registry key " + key + ": " + err.message);
@@ -193,6 +289,30 @@
         }
       );
     };
+    const setDefaultValue = function (key: string, value: string): void {
+      setValue(key, "", value);
+    };
+
+    // Right-click menu entries. SystemFileAssociations adds them whatever
+    // program opens the files, Aseprite included.
+    const addConvertMenu = function (extension: string, label: string): void {
+      const menuKey =
+        "SystemFileAssociations\\" +
+        extension +
+        "\\shell\\" +
+        appTitle +
+        ".Convert";
+      setDefaultValue(menuKey, label);
+      setValue(menuKey, "Icon", '"' + exePath + '",0');
+      setDefaultValue(
+        menuKey + "\\command",
+        '"' + exePath + '" ' + CONVERT_COMMAND + ' "%1"'
+      );
+    };
+    addConvertMenu(PISKEL_EXTENSION, "Convert to Aseprite (" + appTitle + ")");
+    ASEPRITE_EXTENSIONS.forEach(function (extension) {
+      addConvertMenu(extension, "Convert to .piskel (" + appTitle + ")");
+    });
 
     childProcess.execFile(
       "reg",
@@ -227,15 +347,8 @@
   nw.App.on("open", function (args: unknown) {
     log("Open event (" + typeof args + "): " + JSON.stringify(args));
     try {
-      const files = parseOpenEvent(args);
-      if (files.length === 0) {
-        // Piskel was started again without a file: open an empty editor.
-        openEditorWindow();
-      } else {
-        files.forEach(function (file) {
-          openEditorWindow(file);
-        });
-      }
+      // Started again without a file, Piskel opens an empty editor.
+      runArguments(parseOpenEvent(args));
     } catch (e) {
       log("Could not handle the open event: " + String(e));
     }
@@ -250,10 +363,8 @@
   window.setInterval(quitIfNoEditor, EDITOR_CHECK_INTERVAL);
 
   const startupFiles = findPiskelFiles(nw.App.argv);
-  if (startupFiles.length > 0) {
-    startupFiles.forEach(function (file) {
-      openEditorWindow(file);
-    });
+  if (nw.App.argv.indexOf(CONVERT_COMMAND) !== -1 || startupFiles.length > 0) {
+    runArguments(nw.App.argv);
   } else if (nodeProcess.platform === "darwin") {
     window.setTimeout(function () {
       if (!hasOpenedEditor) {

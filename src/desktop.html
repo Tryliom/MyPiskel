@@ -7,6 +7,15 @@
 <body>
   <!-- Hidden window of the desktop application: opens the editor windows. -->
   <script>
+    // Converter between .piskel and Aseprite files, shared with the command
+    // line tool (bin/mypiskel.js).
+    window.piskelConvert = (function () {
+      var module = { exports: {} };
+      @@include('../bin/lib/piskel-convert.js', {})
+      return module.exports;
+    })();
+  </script>
+  <script>
     @@include('desktop-launcher.ts', {})
   </script>
 </body>

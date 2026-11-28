@@ -57,6 +57,9 @@ export type NodeChildProcess = {
   ): void;
 };
 export type NodeOs = { tmpdir(): string };
+export type PiskelConverter = {
+  convertFile(filePath: string): { outputPath: string; warnings: string[] };
+};
 export type NodeFs = {
   existsSync(path: string): boolean;
   appendFileSync(path: string, data: string): void;
@@ -80,6 +83,8 @@ declare global {
     _onPiskelReady: () => void;
     _externalPiskel?: SerializedData;
     process?: object;
+    /** bin/lib/piskel-convert.js, inlined in desktop.html. */
+    piskelConvert: PiskelConverter;
     require: {
       (id: "nw.gui"): NwGui;
       (id: "fs"): NodeFs;

@@ -37,6 +37,40 @@ following changes.
 - What the application does when it starts and opens files is logged in
   `piskel-desktop.log`, in the system's temporary folder.
 
+### Aseprite conversion
+
+- On Windows, right-clicking a `.piskel` file shows "Convert to Aseprite
+  (MyPiskel)", and right-clicking an `.aseprite` or `.ase` file shows "Convert
+  to .piskel (MyPiskel)" (under "Show more options" on Windows 11). The new
+  file is created next to the original, which is kept; an existing file is
+  never replaced (`name (2).aseprite`). The menus are registered when MyPiskel
+  starts.
+- Layers, their opacity, frames, the frame rate and partially transparent
+  pixels are kept both ways. Aseprite features that Piskel lacks are
+  approximated, with a warning: layer groups are flattened, hidden layers get
+  an opacity of 0, blend modes become normal, tilemap layers are left empty
+  and frames with different durations get the most common one.
+
+### Command line
+
+`node bin/mypiskel.js` (or `npm run mypiskel --`) converts and exports sprites
+without the application, from `.piskel`, `.aseprite` and `.ase` files:
+
+```
+node bin/mypiskel.js info hero.aseprite
+node bin/mypiskel.js convert hero.piskel [-o out.aseprite]
+node bin/mypiskel.js export hero.piskel [-o out.png] [--layers body,2]
+    [--frames 0,2-4] [--split] [--split-layers] [--columns 4] [--scale 4]
+    [--ignore-opacity]
+```
+
+- `export` writes a PNG spritesheet of the frames, side by side, or one PNG per
+  frame with `--split`, and one per layer with `--split-layers`.
+- `--layers` keeps only some layers, by name or by index from the bottom
+  (`0` is the bottom layer). The selected layers are composed with their
+  opacity, unless `--ignore-opacity`.
+- `npm run unit-tests:convert` tests the converter.
+
 ### Fixes
 
 - The "Create a new sprite" button of the desktop header shows its `+` again.
