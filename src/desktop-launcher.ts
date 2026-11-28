@@ -14,8 +14,11 @@
    * On Windows, the launcher also associates .piskel files with Piskel for the
    * current user, so that they can be opened with a double-click, and adds
    * "Convert to Aseprite" and "Convert to .piskel" to the right-click menu of
-   * .piskel and Aseprite files. These run Piskel with the "convert" command,
-   * which converts the files next to them without opening a window.
+   * .piskel and Aseprite files. Windows runs these once per selected file, at
+   * the same time: each run of a small script (convert.js, in the data folder)
+   * adds its file to a queue, then starts Piskel with the "convert-queue"
+   * command, which converts the queued files next to them in one go, without
+   * opening a window. "convert <files>" converts files directly.
    */
   const EDITOR_PAGE = "index.html";
   // Name of the editor URL parameter holding the path of the file to open.
@@ -24,6 +27,13 @@
   const ASEPRITE_EXTENSIONS = [".aseprite", ".ase"];
   // First argument of the command converting files, from the right-click menu.
   const CONVERT_COMMAND = "convert";
+  // Argument converting the files queued by the right-click menu script.
+  const CONVERT_QUEUE_COMMAND = "convert-queue";
+  // Files selected together arrive one by one: wait for the next one this
+  // long before converting.
+  const CONVERT_BATCH_DELAY = 700;
+  // How long to wait for the right-click menu script to release the queue.
+  const CONVERT_QUEUE_RETRY_DELAY = 200;
   // How long a conversion notification shows before Piskel quits.
   const CONVERT_NOTIFICATION_DELAY = 4000;
   // On macOS, the files the application is started with arrive as "open"
@@ -49,9 +59,20 @@
     "piskel-desktop.log"
   );
 
+  // Files queued by the right-click menu, one path per line.
+  const convertQueuePath = path.resolve(nw.App.dataPath, "convert-queue.txt");
+  // The right-click menu script, which adds a file to the queue.
+  const convertScriptPath = path.resolve(nw.App.dataPath, "convert.js");
+
   let hasOpenedEditor = false;
   // Conversions in progress, which keep the application running.
   let isConverting = false;
+  // Files to convert at the end of the batch delay.
+  let filesToConvert: string[] = [];
+  // Results of the conversions, notified at the end of the batch.
+  let convertedFiles: string[] = [];
+  let conversionErrors: string[] = [];
+  let conversionTimer: number | undefined;
   let isQuitting = false;
   // Editor windows asked for, but not created yet.
   let pendingEditorCount = 0;
@@ -192,46 +213,140 @@
     }
   };
 
+  /** Wait for the next files to convert, then run the given step. */
+  const scheduleConversion = function (step: () => void, delay: number): void {
+    window.clearTimeout(conversionTimer);
+    conversionTimer = window.setTimeout(step, delay);
+  };
+
   /**
-   * Convert .piskel files to Aseprite and Aseprite files to .piskel, next to
-   * them, with the converter of bin/lib/piskel-convert.js.
+   * Take the files out of the right-click menu queue. Returns null while a
+   * menu script is still writing to it.
    */
-  const convertFiles = function (files: string[]): void {
-    isConverting = true;
+  const takeQueuedFiles = function (): string[] | null {
+    if (!fs.existsSync(convertQueuePath)) {
+      return [];
+    }
+    const takenPath = convertQueuePath + "." + Date.now() + ".tmp";
+    try {
+      fs.renameSync(convertQueuePath, takenPath);
+    } catch (e) {
+      log("Queue busy: " + String(e));
+      return null;
+    }
+    const bytes = fs.readFileSync(takenPath);
+    fs.unlinkSync(takenPath);
+    // The menu script writes UTF-16 (with a byte order mark), for accents.
+    const isUtf16 = bytes.length >= 2 && bytes[0] === 0xff && bytes[1] === 0xfe;
+    const text = isUtf16
+      ? bytes.toString("utf16le", 2)
+      : bytes.toString("utf8");
+    return text
+      .split(/\r?\n/)
+      .map(function (line) {
+        return line.trim();
+      })
+      .filter(function (line) {
+        return line !== "";
+      });
+  };
+
+  /** Notify the conversions of a batch, in a single notification. */
+  const notifyConversions = function (): void {
+    if (convertedFiles.length === 1 && conversionErrors.length === 0) {
+      notify(appTitle + ": converted", "Created " + convertedFiles[0]);
+    } else if (convertedFiles.length > 0 || conversionErrors.length > 0) {
+      const lines = [];
+      if (convertedFiles.length > 0) {
+        lines.push("Created " + convertedFiles.join(", "));
+      }
+      notify(
+        appTitle +
+          ": converted " +
+          convertedFiles.length +
+          " file(s)" +
+          (conversionErrors.length > 0
+            ? ", " + conversionErrors.length + " failed"
+            : ""),
+        lines.concat(conversionErrors).join("\n")
+      );
+    }
+    convertedFiles = [];
+    conversionErrors = [];
+  };
+
+  /** Quit once the conversions are notified, unless an editor is open. */
+  const finishConversions = function (): void {
+    if (fs.existsSync(convertQueuePath)) {
+      // Files were queued while the notification showed.
+      runConversions();
+      return;
+    }
+    isConverting = false;
+    if (!hasOpenedEditor) {
+      log("Conversion done, quitting");
+      isQuitting = true;
+      nw.App.quit();
+    } else {
+      quitIfNoEditor();
+    }
+  };
+
+  /**
+   * Convert the requested and queued files: .piskel files to Aseprite and
+   * Aseprite files to .piskel, next to them, with the converter of
+   * bin/lib/piskel-convert.js.
+   */
+  const runConversions = function (): void {
+    const queuedFiles = takeQueuedFiles();
+    if (queuedFiles === null) {
+      scheduleConversion(runConversions, CONVERT_QUEUE_RETRY_DELAY);
+      return;
+    }
+    const files = filesToConvert
+      .concat(queuedFiles)
+      .map(function (file) {
+        return path.resolve(file);
+      })
+      .filter(function (file, index, all) {
+        return all.indexOf(file) === index;
+      });
+    filesToConvert = [];
+
     files.forEach(function (file) {
       log("Converting " + file);
+      if (!isConvertibleFile(file)) {
+        log("Not a .piskel or Aseprite file: " + file);
+        conversionErrors.push(path.basename(file) + ": not convertible");
+        return;
+      }
       try {
         const result = window.piskelConvert.convertFile(file);
         result.warnings.forEach(function (warning) {
           log("Warning: " + warning);
         });
-        const warnings = result.warnings.length
-          ? "\n" + result.warnings.join("\n")
-          : "";
-        notify(
-          appTitle + ": converted " + path.basename(file),
-          "Created " + path.basename(result.outputPath) + warnings
+        convertedFiles.push(
+          path.basename(result.outputPath) +
+            (result.warnings.length > 0
+              ? " (" + result.warnings.join(" ") + ")"
+              : "")
         );
         log("Created " + result.outputPath);
       } catch (e) {
         log("Could not convert " + file + ": " + String(e));
-        notify(
-          appTitle + ": could not convert " + path.basename(file),
-          String(e)
-        );
+        conversionErrors.push(path.basename(file) + ": " + String(e));
       }
     });
-    // Let the notifications show, then quit unless an editor is open.
-    window.setTimeout(function () {
-      isConverting = false;
-      if (!hasOpenedEditor) {
-        log("Conversion done, quitting");
-        isQuitting = true;
-        nw.App.quit();
-      } else {
-        quitIfNoEditor();
-      }
-    }, CONVERT_NOTIFICATION_DELAY);
+    notifyConversions();
+    // Let the notification show, then quit unless an editor is open.
+    scheduleConversion(finishConversions, CONVERT_NOTIFICATION_DELAY);
+  };
+
+  /** Convert files, together with the next ones selected with them. */
+  const requestConversion = function (files: string[]): void {
+    isConverting = true;
+    filesToConvert = filesToConvert.concat(files);
+    scheduleConversion(runConversions, CONVERT_BATCH_DELAY);
   };
 
   /**
@@ -239,16 +354,13 @@
    * .piskel file opens in an editor window, or an empty one if there is none.
    */
   const runArguments = function (args: string[]): void {
+    if (args.indexOf(CONVERT_QUEUE_COMMAND) !== -1) {
+      requestConversion([]);
+      return;
+    }
     const convertIndex = args.indexOf(CONVERT_COMMAND);
     if (convertIndex !== -1) {
-      convertFiles(
-        args
-          .slice(convertIndex + 1)
-          .map(function (arg) {
-            return path.resolve(arg);
-          })
-          .filter(isConvertibleFile)
-      );
+      requestConversion(args.slice(convertIndex + 1));
       return;
     }
     // The application itself and its options are not .piskel files.
@@ -293,6 +405,46 @@
       setValue(key, "", value);
     };
 
+    // Right-click menu script, see the top of this file. Paths are escaped to
+    // ASCII, as Windows reads scripts in the system code page.
+    const toScriptString = function (value: string): string {
+      return JSON.stringify(value).replace(/[\u0080-\uffff]/g, function (c) {
+        return "\\u" + ("000" + c.charCodeAt(0).toString(16)).slice(-4);
+      });
+    };
+    try {
+      fs.writeFileSync(
+        convertScriptPath,
+        [
+          "// Written by " +
+            appTitle +
+            ": adds the files to convert to a queue,",
+          "// then starts " + appTitle + ", which converts the queued files.",
+          'var fso = new ActiveXObject("Scripting.FileSystemObject");',
+          "var queue = " + toScriptString(convertQueuePath) + ";",
+          "for (var i = 0; i < WScript.Arguments.length; i++) {",
+          "  // Other copies of this script may be writing to the queue.",
+          "  for (var attempt = 0; attempt < 100; attempt++) {",
+          "    try {",
+          "      var file = fso.OpenTextFile(queue, 8, true, -1);",
+          "      file.WriteLine(WScript.Arguments(i));",
+          "      file.Close();",
+          "      break;",
+          "    } catch (e) {",
+          "      WScript.Sleep(20);",
+          "    }",
+          "  }",
+          "}",
+          'new ActiveXObject("WScript.Shell").Run(' +
+            toScriptString('"' + exePath + '" ' + CONVERT_QUEUE_COMMAND) +
+            ", 0, false);",
+          ""
+        ].join("\r\n")
+      );
+    } catch (e) {
+      log("Could not write the conversion script: " + String(e));
+    }
+
     // Right-click menu entries. SystemFileAssociations adds them whatever
     // program opens the files, Aseprite included.
     const addConvertMenu = function (extension: string, label: string): void {
@@ -306,7 +458,7 @@
       setValue(menuKey, "Icon", '"' + exePath + '",0');
       setDefaultValue(
         menuKey + "\\command",
-        '"' + exePath + '" ' + CONVERT_COMMAND + ' "%1"'
+        'wscript.exe //B //Nologo "' + convertScriptPath + '" "%1"'
       );
     };
     addConvertMenu(PISKEL_EXTENSION, "Convert to Aseprite (" + appTitle + ")");
@@ -363,7 +515,10 @@
   window.setInterval(quitIfNoEditor, EDITOR_CHECK_INTERVAL);
 
   const startupFiles = findPiskelFiles(nw.App.argv);
-  if (nw.App.argv.indexOf(CONVERT_COMMAND) !== -1 || startupFiles.length > 0) {
+  const isConversion =
+    nw.App.argv.indexOf(CONVERT_COMMAND) !== -1 ||
+    nw.App.argv.indexOf(CONVERT_QUEUE_COMMAND) !== -1;
+  if (isConversion || startupFiles.length > 0) {
     runArguments(nw.App.argv);
   } else if (nodeProcess.platform === "darwin") {
     window.setTimeout(function () {

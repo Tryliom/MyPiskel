@@ -23,6 +23,8 @@ export type NwGui = {
   App: {
     /** The package.json of the application. */
     manifest: { name: string; window: { title: string } };
+    /** The folder of the application's data. */
+    dataPath: string;
     /** Command line arguments of the application, without NW.js' own. */
     argv: string[];
     /**
@@ -60,9 +62,18 @@ export type NodeOs = { tmpdir(): string };
 export type PiskelConverter = {
   convertFile(filePath: string): { outputPath: string; warnings: string[] };
 };
+export type NodeBuffer = {
+  length: number;
+  [index: number]: number;
+  toString(encoding: string, start?: number): string;
+};
 export type NodeFs = {
   existsSync(path: string): boolean;
   appendFileSync(path: string, data: string): void;
+  writeFileSync(path: string, data: string): void;
+  readFileSync(path: string): NodeBuffer;
+  renameSync(oldPath: string, newPath: string): void;
+  unlinkSync(path: string): void;
   readFile(
     path: string,
     encoding: string,

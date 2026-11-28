@@ -41,10 +41,13 @@ following changes.
 
 - On Windows, right-clicking a `.piskel` file shows "Convert to Aseprite
   (MyPiskel)", and right-clicking an `.aseprite` or `.ase` file shows "Convert
-  to .piskel (MyPiskel)" (under "Show more options" on Windows 11). The new
-  file is created next to the original, which is kept; an existing file is
-  never replaced (`name (2).aseprite`). The menus are registered when MyPiskel
-  starts.
+  to .piskel (MyPiskel)" (under "Show more options" on Windows 11, or
+  directly with shift+right-click). The new file is created next to the
+  original, which is kept; an existing file is never replaced
+  (`name (2).aseprite`). Several selected files are converted together, with
+  a single notification. The menus are registered when MyPiskel starts; they
+  run a small Windows Script Host script (`convert.js`, in MyPiskel's data
+  folder) that queues the files for MyPiskel.
 - Layers, their opacity, frames, the frame rate and partially transparent
   pixels are kept both ways. Aseprite features that Piskel lacks are
   approximated, with a warning: layer groups are flattened, hidden layers get
