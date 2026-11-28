@@ -94,6 +94,8 @@ declare global {
     _onPiskelReady: () => void;
     _externalPiskel?: SerializedData;
     process?: object;
+    /** Opens an empty editor window, set on the desktop launcher window. */
+    piskelOpenEditor?: () => void;
     /** bin/lib/piskel-convert.js, inlined in desktop.html. */
     piskelConvert: PiskelConverter;
     require: {

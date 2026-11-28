@@ -496,6 +496,11 @@
     );
   };
 
+  // For the "Create a new sprite" button of the editor windows (main.ts).
+  window.piskelOpenEditor = function (): void {
+    openEditorWindow();
+  };
+
   nw.App.on("open", function (args: unknown) {
     log("Open event (" + typeof args + "): " + JSON.stringify(args));
     try {

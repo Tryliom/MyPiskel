@@ -68,6 +68,36 @@ function initTooltips_(): void {
   });
 }
 
+/**
+ * In the desktop application, the "Create a new sprite" button asks the
+ * launcher window (desktop.html) for the new editor window, so that it gets
+ * the same icon, taskbar group and window options as the other ones.
+ */
+function openNewSpritesFromLauncher(): void {
+  const button = document.querySelector(".new-piskel-desktop");
+  if (!button) {
+    return;
+  }
+  button.addEventListener("click", function (event) {
+    event.preventDefault();
+    window.require("nw.gui").Window.getAll(function (windows) {
+      for (const win of windows) {
+        try {
+          const openEditor = win.window.piskelOpenEditor;
+          if (openEditor) {
+            openEditor();
+            return;
+          }
+        } catch {
+          // Another window whose document can't be read.
+        }
+      }
+      // No launcher, as when the editor runs on its own.
+      window.open("index.html", "_blank");
+    });
+  });
+}
+
 function init(): void {
   // This id is used to keep track of sessions in the BackupService.
   app.sessionId = Uuid.generate();
@@ -296,6 +326,7 @@ function init(): void {
     // The desktop application has its own name, such as "MyPiskel".
     document.title = window.require("nw.gui").App.manifest.window.title;
     desktopStorageService.loadLaunchFile();
+    openNewSpritesFromLauncher();
   }
 
   if (Environment.detectNodeWebkit() && UserAgent.isMac) {
