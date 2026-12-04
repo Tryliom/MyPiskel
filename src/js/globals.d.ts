@@ -15,6 +15,7 @@ export type NwWindowOptions = {
   icon?: string;
   width?: number;
   height?: number;
+  position?: "center" | "mouse" | null;
   focus?: boolean;
   show?: boolean;
   show_in_taskbar?: boolean;

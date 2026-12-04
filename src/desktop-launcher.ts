@@ -135,6 +135,8 @@
         icon: "dest/prod/logo.png",
         width: 1000,
         height: 700,
+        // In the middle of the screen, rather than in its top left corner.
+        position: "center",
         focus: true,
         // Opened windows inherit some settings of the hidden launcher window,
         // from the manifest: show the editor ones.
